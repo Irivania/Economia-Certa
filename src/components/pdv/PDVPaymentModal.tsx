@@ -1,11 +1,27 @@
 "use client";
 
-import { PaymentHeader } from "./payment/PaymentHeader";
+import { useEffect } from "react";
+import { createPortal } from "react-dom";
+import { useIsClient } from "@/hooks/useIsClient";
+import { PaymentHeader, PaymentSummary } from "./payment/PaymentHeader";
 import { PaymentMethodsGrid } from "./payment/PaymentMethodsGrid";
-import { PaymentSplitsList } from "./payment/PaymentSplitsList";
+import { PaymentSplitsList, PaymentFooter } from "./payment/PaymentSplitsList";
 import { PaymentNotification } from "./payment/PaymentNotification";
-
 import type { PDVPaymentModalProps } from "@/types/pdv";
+
+interface PartnerOption {
+  id: string;
+  name: string;
+  document?: string | null;
+  type?: string;
+}
+
+interface ExtendedPaymentController {
+  partners?: PartnerOption[];
+  selectedPartnerId?: string;
+  setSelectedPartnerId?: (id: string) => void;
+  handleSelectPartnerCustomer?: (id: string) => void;
+}
 
 export function PDVPaymentModal({
   isOpen,
@@ -13,9 +29,7 @@ export function PDVPaymentModal({
   totalCart,
   customerDocument,
   setCustomerDocument,
-  onConfirmPayment,
   isDarkMode,
-  onNotify,
   controller,
 }: PDVPaymentModalProps) {
   const {
@@ -38,11 +52,51 @@ export function PDVPaymentModal({
     totalPaid,
   } = controller;
 
-  if (!isOpen) return null;
+  const partnerController = controller as typeof controller &
+    ExtendedPaymentController;
+  const partners = Array.isArray(partnerController.partners)
+    ? partnerController.partners
+    : [];
+  const selectedPartnerId = partnerController.selectedPartnerId ?? "";
 
-  return (
+  const handlePartnerChange = (nextId: string) => {
+    if (typeof partnerController.handleSelectPartnerCustomer === "function") {
+      partnerController.handleSelectPartnerCustomer(nextId);
+      return;
+    }
+    if (typeof partnerController.setSelectedPartnerId === "function") {
+      partnerController.setSelectedPartnerId(nextId);
+    }
+  };
+
+  // Portal: o modal é renderizado direto no <body>, acima do cabeçalho azul
+  const mounted = useIsClient();
+
+  // Trava a rolagem da página enquanto o pagamento está aberto
+  useEffect(() => {
+    if (!isOpen) return;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtml = html.style.overflow;
+    const prevBody = body.style.overflow;
+    const prevPadding = body.style.paddingRight;
+    const scrollbar = window.innerWidth - html.clientWidth;
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    if (scrollbar > 0) body.style.paddingRight = `${scrollbar}px`;
+    return () => {
+      html.style.overflow = prevHtml;
+      body.style.overflow = prevBody;
+      body.style.paddingRight = prevPadding;
+    };
+  }, [isOpen]);
+
+  if (!isOpen || !mounted) return null;
+  const dark = isDarkMode;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-2 sm:p-4"
+      className="fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden overscroll-none bg-slate-950/70 p-3 backdrop-blur-md sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
@@ -51,86 +105,143 @@ export function PDVPaymentModal({
       <div
         ref={modalContainerRef}
         tabIndex={-1}
-        className={`w-full max-w-xl max-h-[calc(100dvh-16px)] sm:max-h-[calc(100dvh-28px)] translate-y-4 flex flex-col overflow-hidden rounded-2xl border shadow-2xl outline-none ${
-          isDarkMode
-            ? "bg-[#141421] border-slate-700 text-slate-100"
-            : "bg-white border-slate-200 text-slate-900"
+        className={`relative flex w-full max-w-4xl max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-3xl shadow-2xl outline-none ring-1 sm:max-h-[min(calc(100dvh-3rem),760px)] ${
+          dark
+            ? "bg-[#12121c] text-slate-100 ring-white/10"
+            : "bg-white text-slate-900 ring-slate-900/5"
         }`}
       >
-        {/* CABEÇALHO E RESUMO */}
-        <div
-          className={`shrink-0 px-3 sm:px-4 pt-3 ${
-            isDarkMode ? "bg-[#181827]" : "bg-slate-50/70"
-          }`}
-        >
-          <PaymentHeader
-            onClose={onClose}
-            totalCart={totalCart}
-            remainingAmount={remainingAmount}
-            changeAmount={changeAmount}
-            isDarkMode={isDarkMode}
-          />
+        <PaymentHeader onClose={onClose} isDarkMode={dark} />
 
-          <div className="mt-2 flex items-center gap-2">
-            <label
-              htmlFor="pdv-payment-customer-document"
-              className="shrink-0 text-[10px] font-bold uppercase tracking-wider opacity-70"
-            >
-              CPF/CNPJ
-            </label>
-            <input
-              id="pdv-payment-customer-document"
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="Opcional"
-              value={customerDocument}
-              onChange={(e) => setCustomerDocument(e.target.value)}
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-950"
+        <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:overflow-hidden">
+          {/* COLUNA ESQUERDA — resumo, cliente, convênio e pagamentos adicionados */}
+          <aside
+            className={`flex min-h-0 flex-col gap-5 p-5 lg:overflow-y-auto lg:border-r ${
+              dark
+                ? "bg-white/[0.02] lg:border-white/5"
+                : "bg-slate-50/70 lg:border-slate-100"
+            }`}
+          >
+            <PaymentSummary
+              totalCart={totalCart}
+              remainingAmount={remainingAmount}
+              changeAmount={changeAmount}
+              isDarkMode={dark}
             />
-          </div>
 
-          <div className="mt-2 pb-1">
+            {partners.length > 0 && (
+              <div>
+                <label
+                  htmlFor="pdv-payment-partner-select"
+                  className={`mb-1.5 block text-xs font-medium ${
+                    dark ? "text-slate-400" : "text-slate-500"
+                  }`}
+                >
+                  Cliente / Convênio
+                </label>
+                <select
+                  id="pdv-payment-partner-select"
+                  value={selectedPartnerId}
+                  onChange={(e) => handlePartnerChange(e.target.value)}
+                  className={`h-10 w-full rounded-xl px-3 text-sm outline-none ring-1 transition focus:ring-2 focus:ring-indigo-500 ${
+                    dark
+                      ? "bg-white/5 text-white ring-white/10"
+                      : "bg-white text-slate-900 ring-slate-200"
+                  }`}
+                >
+                  <option
+                    value=""
+                    className={
+                      dark
+                        ? "bg-[#12121c] text-white"
+                        : "bg-white text-slate-900"
+                    }
+                  >
+                    Consumidor avulso / Sem convênio
+                  </option>
+                  {partners.map((partner) => (
+                    <option
+                      key={partner.id}
+                      value={partner.id}
+                      className={
+                        dark
+                          ? "bg-[#12121c] text-white"
+                          : "bg-white text-slate-900"
+                      }
+                    >
+                      {partner.name}
+                      {partner.document ? ` (${partner.document})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="pdv-payment-customer-document"
+                className={`mb-1.5 block text-xs font-medium ${
+                  dark ? "text-slate-400" : "text-slate-500"
+                }`}
+              >
+                CPF/CNPJ na nota <span className="opacity-60">(opcional)</span>
+              </label>
+              <input
+                id="pdv-payment-customer-document"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="000.000.000-00"
+                value={customerDocument}
+                onChange={(e) => setCustomerDocument(e.target.value)}
+                className={`h-10 w-full rounded-xl px-3 text-sm outline-none ring-1 transition focus:ring-2 focus:ring-indigo-500 ${
+                  dark
+                    ? "bg-white/5 text-white ring-white/10 placeholder:text-slate-600"
+                    : "bg-white text-slate-900 ring-slate-200 placeholder:text-slate-400"
+                }`}
+              />
+            </div>
+
+            <PaymentSplitsList
+              splits={splits}
+              onRemoveSplit={handleRemoveSplit}
+              isDarkMode={dark}
+            />
+          </aside>
+
+          {/* COLUNA DIREITA — forma de pagamento e valor */}
+          <section className="flex min-h-0 flex-col gap-4 p-5 lg:overflow-y-auto">
             <PaymentNotification
               notification={notification}
               onDismiss={() => setNotification(null)}
-              isDarkMode={isDarkMode}
+              isDarkMode={dark}
             />
-          </div>
+            <PaymentMethodsGrid
+              selectedMethodIndex={selectedMethodIndex}
+              onSelectMethod={handleSelectMethod}
+              activeMethod={activeMethod}
+              displayAmount={displayAmount}
+              onAmountChange={handleAmountChange}
+              onAddSplit={handleAddSplit}
+              onQuickCash={handleQuickCash}
+              remainingAmount={remainingAmount}
+              amountInputRef={amountInputRef}
+              isDarkMode={dark}
+            />
+          </section>
         </div>
 
-        {/* FORMAS DE PAGAMENTO */}
-        <div className="shrink-0 px-3 sm:px-4 py-2">
-          <PaymentMethodsGrid
-            selectedMethodIndex={selectedMethodIndex}
-            onSelectMethod={handleSelectMethod}
-            activeMethod={activeMethod}
-            displayAmount={displayAmount}
-            onAmountChange={handleAmountChange}
-            onAddSplit={handleAddSplit}
-            onQuickCash={handleQuickCash}
-            remainingAmount={remainingAmount}
-            amountInputRef={amountInputRef}
-          />
-        </div>
-
-        {/* PAGAMENTOS ADICIONADOS */}
-        <div
-          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-4 pb-3 border-t ${
-            isDarkMode ? "border-slate-800" : "border-slate-100"
-          }`}
-        >
-          <PaymentSplitsList
-            splits={splits}
-            onRemoveSplit={handleRemoveSplit}
-            onClose={onClose}
-            onFinish={handleFinish}
-            totalPaid={totalPaid}
-            totalCart={totalCart}
-            changeAmount={changeAmount}
-          />
-        </div>
+        <PaymentFooter
+          onClose={onClose}
+          onFinish={handleFinish}
+          totalPaid={totalPaid}
+          totalCart={totalCart}
+          remainingAmount={remainingAmount}
+          changeAmount={changeAmount}
+          isDarkMode={dark}
+        />
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

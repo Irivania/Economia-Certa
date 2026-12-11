@@ -38,6 +38,7 @@ export interface PartnerItem {
   creditLimit: string;
   currentBalance: string;
   discountPercentage: string;
+  companyPartnerId: string | null;
   active: boolean;
 }
 
@@ -58,12 +59,7 @@ export interface PDVPaymentModalProps {
   totalCart: number;
   customerDocument: string;
   setCustomerDocument: (document: string) => void;
-  onConfirmPayment: (splits: PaymentSplit[], changeAmount: number) => void;
   isDarkMode: boolean;
-  onNotify?: (
-    message: string,
-    type: "success" | "error" | "warning" | "info",
-  ) => void;
   controller: PDVPaymentModalController;
 }
 

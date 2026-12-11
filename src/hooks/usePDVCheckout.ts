@@ -26,6 +26,7 @@ export interface PartnerItem {
   creditLimit: string;
   currentBalance: string;
   discountPercentage: string;
+  companyPartnerId: string | null;
   active: boolean;
 }
 

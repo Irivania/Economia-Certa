@@ -206,7 +206,6 @@ export const PDVActiveState = React.memo(function PDVActiveState({
               setCustomerDocument={pdv.setCustomerDocument}
               totalCart={pdv.totalCart}
               loading={pdv.loading}
-              onCheckout={pdv.handleCheckout}
               isDarkMode={isDarkMode}
               checkoutPanel={checkoutPanel}
             />

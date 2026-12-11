@@ -1,7 +1,7 @@
 "use client";
 
 import { PDVPaymentModal } from "./PDVPaymentModal";
-import type { PartnerItem, PaymentSplit } from "@/types/pdv";
+import type { PartnerItem } from "@/types/pdv";
 import { useCheckoutPanel } from "@/hooks/pdv/useCheckoutPanel";
 import { formatBRL } from "@/lib/pdv/format";
 
@@ -15,12 +15,7 @@ interface PDVCheckoutPanelProps {
   setCustomerDocument: (document: string) => void;
   totalCart: number;
   loading: boolean;
-  onCheckout: (splits?: PaymentSplit[], change?: number) => void;
   isDarkMode: boolean;
-  onNotify?: (
-    message: string,
-    type: "success" | "error" | "warning" | "info",
-  ) => void;
 }
 
 export function PDVCheckoutPanel({
@@ -33,9 +28,7 @@ export function PDVCheckoutPanel({
   setCustomerDocument,
   totalCart,
   loading,
-  onCheckout,
   isDarkMode,
-  onNotify,
   checkoutPanel,
 }: PDVCheckoutPanelProps & {
   checkoutPanel: ReturnType<typeof useCheckoutPanel>;
@@ -48,7 +41,6 @@ export function PDVCheckoutPanel({
     customerDocumentRef,
     partnerRef,
     handleTriggerCheckout,
-    handleConfirmPayment,
   } = checkoutPanel;
 
   return (
@@ -158,9 +150,7 @@ export function PDVCheckoutPanel({
         totalCart={totalCart}
         customerDocument={customerDocument}
         setCustomerDocument={setCustomerDocument}
-        onConfirmPayment={handleConfirmPayment}
         isDarkMode={isDarkMode}
-        onNotify={onNotify}
         controller={checkoutPanel.paymentModalController}
       />
     </div>

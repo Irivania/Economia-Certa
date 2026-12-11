@@ -21,6 +21,17 @@ interface CartItemWithMetadata {
   subtotal?: number;
 }
 
+function parseDecimalValue(raw: unknown): number {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) ? raw : 0;
+  }
+  const normalized = String(raw ?? "")
+    .replace(",", ".")
+    .trim();
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 export function usePDV() {
   const state = usePDVState();
   const checkout = usePDVCheckout({
@@ -53,6 +64,58 @@ export function usePDV() {
       console.log(`[PDV Info]: ${message}`);
     }
   }, []);
+
+  // Sincroniza dados do cliente/convênio ao selecionar um parceiro ou funcionário
+  const handleSelectPartnerCustomer = useCallback(
+    (partnerId: string) => {
+      state.setSelectedPartnerId(partnerId);
+      if (!partnerId) return;
+
+      const selected = state.partners.find((p) => p.id === partnerId);
+      if (!selected) return;
+
+      state.setCustomerName(selected.name);
+      if (selected.document) {
+        state.setCustomerDocument(selected.document);
+      }
+    },
+    [state],
+  );
+
+  // Notifica se a venda fizer o consumo da empresa parceira ultrapassar o limite mensal
+  const validatePartnerCreditLimit = useCallback(
+    (saleAmount: number): boolean => {
+      if (!state.selectedPartnerId) return true;
+
+      const selected = state.partners.find(
+        (p) => p.id === state.selectedPartnerId,
+      );
+      if (!selected) return true;
+
+      const parentCompany =
+        selected.type === "COMPANY_PARTNER"
+          ? selected
+          : state.partners.find((p) => p.id === selected.companyPartnerId);
+
+      if (!parentCompany) return true;
+
+      const limit = parseDecimalValue(parentCompany.creditLimit);
+      const currentBalance = parseDecimalValue(parentCompany.currentBalance);
+
+      if (limit > 0) {
+        const projectedBalance = currentBalance + saleAmount;
+        if (projectedBalance > limit) {
+          notify(
+            `Atenção: a venda ultrapassa o limite de crédito da empresa ${parentCompany.name} (Limite: R$ ${limit.toFixed(2)} | Saldo após venda: R$ ${projectedBalance.toFixed(2)}).`,
+            "warning",
+          );
+        }
+      }
+
+      return true;
+    },
+    [state.selectedPartnerId, state.partners, notify],
+  );
 
   // Função para disparar o cálculo oficial da Reforma Tributária (LC 214/2025)
   const calcularTributosOFiciais = useCallback(async () => {
@@ -176,6 +239,13 @@ export function usePDV() {
       changeAmount?: number,
     ) => {
       if (state.cart.length > 0 && state.isRegisterOpen && !state.isPaused) {
+        const totalSale =
+          splits && splits.length > 0
+            ? splits.reduce((acc, s) => acc + (Number(s.amount) || 0), 0)
+            : Number(state.totalCart) || 0;
+
+        validatePartnerCreditLimit(totalSale);
+
         const tributosRTC = await calcularTributosOFiciais();
         checkout.handleCheckout(splits, changeAmount, tributosRTC);
       }
@@ -184,6 +254,8 @@ export function usePDV() {
       state.cart.length,
       state.isRegisterOpen,
       state.isPaused,
+      state.totalCart,
+      validatePartnerCreditLimit,
       calcularTributosOFiciais,
       checkout,
     ],
@@ -260,6 +332,7 @@ export function usePDV() {
       partners: state.partners,
       selectedPartnerId: state.selectedPartnerId,
       setSelectedPartnerId: state.setSelectedPartnerId,
+      handleSelectPartnerCustomer,
       customerName: state.customerName,
       setCustomerName: state.setCustomerName,
       customerDocument: state.customerDocument,
@@ -278,6 +351,7 @@ export function usePDV() {
       checkout,
       loadingRTC,
       tributosRTC,
+      handleSelectPartnerCustomer,
       handleCheckoutComRTC,
       requestManagerAction,
       handleManagerAuthorized,

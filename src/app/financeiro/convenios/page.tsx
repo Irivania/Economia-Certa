@@ -1,100 +1,44 @@
 "use client";
 
-import { useEffect, useState, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useTheme } from "@/context/ThemeContext";
 import { AppHeader } from "@/components/AppHeader";
 import { ToastContainer } from "@/components/ToastContainer";
 import { CommandMenu } from "@/components/CommandMenu";
-import { useToast } from "@/features/dashboard/hooks/useToast";
-import { getCompanyId } from "@/lib/companySession";
-import { apiFetch } from "@/lib/apiClient";
 import { ConvenioForm } from "@/components/convenios/ConvenioForm";
 import { ConvenioList } from "@/components/convenios/ConvenioList";
-
-const subscribeToHydration = () => () => {};
-
-interface PartnerItem {
-  id: string;
-  type: "EMPLOYEE" | "COMPANY_PARTNER";
-  name: string;
-  document: string | null;
-  phone: string | null;
-  creditLimit: string;
-  currentBalance: string;
-  discountPercentage: string;
-  companyPartnerId: string | null;
-  active: boolean;
-}
-
-type RegistrationMode = "COMPANY_PARTNER" | "EMPLOYEE";
+import { useConveniosPage } from "@/hooks/useConveniosPage";
 
 export default function ConveniosPage() {
-  const { isDarkMode } = useTheme();
-  const companyId = getCompanyId();
-
-  const [isCmdOpen, setIsCmdOpen] = useState(false);
-  const { toasts, addToast } = useToast();
-
-  const [partners, setPartners] = useState<PartnerItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [fetchingCnpj, setFetchingCnpj] = useState(false);
-
-  // Form state
-  const [mode, setMode] = useState<RegistrationMode>("COMPANY_PARTNER");
-  const [name, setName] = useState("");
-  const [document, setDocument] = useState("");
-  const [phone, setPhone] = useState("");
-  const [creditLimit, setCreditLimit] = useState("500");
-  const [discountPercentage, setDiscountPercentage] = useState("0");
-  const [selectedCompanyId, setSelectedCompanyId] = useState("");
-
-  const mounted = useSyncExternalStore(
-    subscribeToHydration,
-    () => true,
-    () => false,
-  );
-
-  const loadPartners = useCallback(async () => {
-    if (!companyId) return;
-    try {
-      setLoading(true);
-      const res = await apiFetch(`/api/partners?companyId=${companyId}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data)) setPartners(data);
-      }
-    } catch (err) {
-      console.error("Erro ao carregar parceiros:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [companyId]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function fetchPartnersData() {
-      if (!companyId) return;
-      try {
-        const res = await apiFetch(`/api/partners?companyId=${companyId}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (isMounted && Array.isArray(data)) setPartners(data);
-        }
-      } catch (err) {
-        console.error("Erro ao carregar parceiros:", err);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    }
-
-    fetchPartnersData();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [companyId]);
+  const {
+    isDarkMode,
+    mounted,
+    isCmdOpen,
+    setIsCmdOpen,
+    toasts,
+    partners,
+    companyPartners,
+    loading,
+    fetchingCnpj,
+    mode,
+    handleModeChange,
+    name,
+    setName,
+    document,
+    setDocument,
+    phone,
+    setPhone,
+    creditLimit,
+    setCreditLimit,
+    discountPercentage,
+    setDiscountPercentage,
+    selectedCompanyId,
+    handleSelectCompanyPartner,
+    handleFetchCnpj,
+    handleCreatePartner,
+    handleUpdatePartner,
+    handleToggleActivePartner,
+    handleDeletePartner,
+  } = useConveniosPage();
 
   if (!mounted) {
     return (
@@ -105,95 +49,10 @@ export default function ConveniosPage() {
     );
   }
 
-  // Função para buscar automaticamente dados do CNPJ
-  const handleFetchCnpj = async (cnpjValue: string) => {
-    const clean = cnpjValue.replace(/\D/g, "");
-    if (clean.length !== 14) return;
-
-    try {
-      setFetchingCnpj(true);
-      const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${clean}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.razao_social || data.nome_fantasia) {
-          setName(data.razao_social || data.nome_fantasia);
-        }
-        if (data.ddd_telefone_1) {
-          setPhone(data.ddd_telefone_1);
-        }
-        addToast(
-          "Sucesso",
-          "Dados do CNPJ preenchidos automaticamente!",
-          "success",
-        );
-      }
-    } catch (err) {
-      console.error("Erro ao buscar CNPJ automático:", err);
-    } finally {
-      setFetchingCnpj(false);
-    }
-  };
-
-  const handleCreatePartner = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) {
-      addToast("Atenção", "O nome ou razão social é obrigatório.", "warning");
-      return;
-    }
-
-    if (mode === "EMPLOYEE" && !selectedCompanyId) {
-      addToast(
-        "Atenção",
-        "Selecione a Empresa Parceira à qual este funcionário pertence.",
-        "warning",
-      );
-      return;
-    }
-
-    try {
-      const res = await apiFetch("/api/partners", {
-        method: "POST",
-        body: JSON.stringify({
-          companyId,
-          type: mode,
-          name,
-          document,
-          phone,
-          creditLimit,
-          discountPercentage,
-          companyPartnerId: mode === "EMPLOYEE" ? selectedCompanyId : null,
-        }),
-      });
-
-      if (!res.ok) throw new Error("Erro ao cadastrar.");
-
-      setName("");
-      setDocument("");
-      setPhone("");
-      setCreditLimit("500");
-      setDiscountPercentage("0");
-      setSelectedCompanyId("");
-      await loadPartners();
-      addToast(
-        "Sucesso",
-        mode === "COMPANY_PARTNER"
-          ? "Empresa parceira cadastrada com sucesso!"
-          : "Funcionário vinculado cadastrado com sucesso!",
-        "success",
-      );
-    } catch (err) {
-      console.error(err);
-      addToast("Atenção", "Não foi possível realizar o cadastro.", "warning");
-    }
-  };
-
-  const companyPartners = partners.filter((p) => p.type === "COMPANY_PARTNER");
-
   return (
     <div
       className={`min-h-screen transition-colors duration-300 ${isDarkMode ? "bg-slate-950 text-slate-100" : "bg-slate-50 text-slate-900"}`}
     >
-      {/* 1. Cabeçalho Global Padronizado */}
       <AppHeader
         title="Economia Certa"
         subtitle="Controle de faturamento corporativo, empresas e funcionários vinculados."
@@ -220,9 +79,9 @@ export default function ConveniosPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <ConvenioForm
             mode={mode}
-            setMode={setMode}
+            setMode={handleModeChange}
             selectedCompanyId={selectedCompanyId}
-            setSelectedCompanyId={setSelectedCompanyId}
+            setSelectedCompanyId={handleSelectCompanyPartner}
             companyPartners={companyPartners}
             document={document}
             setDocument={setDocument}
@@ -244,11 +103,13 @@ export default function ConveniosPage() {
             partners={partners}
             loading={loading}
             isDarkMode={isDarkMode}
+            onUpdatePartner={handleUpdatePartner}
+            onToggleActivePartner={handleToggleActivePartner}
+            onDeletePartner={handleDeletePartner}
           />
         </div>
       </main>
 
-      {/* 2. Componentes Globais de Apoio */}
       <ToastContainer toasts={toasts} isDarkMode={isDarkMode} />
       <CommandMenu
         isOpen={isCmdOpen}
