@@ -2,18 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePDVPaymentModal } from "@/hooks/pdv/payment/usePDVPaymentModal";
-import type { PaymentSplit } from "@/types/pdv";
+import type { PartnerItem, PaymentSplit } from "@/types/pdv";
 
 interface UseCheckoutPanelOptions {
   totalCart: number;
   loading: boolean;
   onCheckout: (splits?: PaymentSplit[], change?: number) => void;
+  partners?: PartnerItem[];
+  selectedPartnerId?: string;
+  setSelectedPartnerId?: (id: string) => void;
+  handleSelectPartnerCustomer?: (id: string) => void;
 }
 
 export function useCheckoutPanel({
   totalCart,
   loading,
   onCheckout,
+  partners = [],
+  selectedPartnerId = "",
+  setSelectedPartnerId,
+  handleSelectPartnerCustomer,
 }: UseCheckoutPanelOptions) {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isDocumentFocused, setIsDocumentFocused] = useState(false);
@@ -33,12 +41,20 @@ export function useCheckoutPanel({
     [onCheckout],
   );
 
-  const paymentModalController = usePDVPaymentModal({
+  const rawPaymentModalController = usePDVPaymentModal({
     isOpen: isPaymentModalOpen,
     totalCart,
     onClose: () => setIsPaymentModalOpen(false),
     onConfirmPayment: handleConfirmPayment,
   });
+
+  const paymentModalController = {
+    ...rawPaymentModalController,
+    partners,
+    selectedPartnerId,
+    setSelectedPartnerId,
+    handleSelectPartnerCustomer,
+  };
 
   useEffect(() => {
     const handleGlobalKeyDown = (event: KeyboardEvent) => {

@@ -6,6 +6,35 @@ import { getCompanyId } from "@/lib/companySession";
 import { apiFetch } from "@/lib/apiClient";
 import type { CartItem, PartnerItem, ProductItem } from "@/types/pdv";
 
+type PartnerWithFlags = PartnerItem & {
+  active?: boolean | null;
+  status?: string | null;
+};
+
+function extractArrayByKeys<T>(raw: unknown, keys: string[]): T[] | null {
+  if (Array.isArray(raw)) return raw as T[];
+  if (raw && typeof raw === "object") {
+    const record = raw as Record<string, unknown>;
+    for (const key of keys) {
+      if (Array.isArray(record[key])) {
+        return record[key] as T[];
+      }
+    }
+  }
+  return null;
+}
+
+function isPartnerActive(partner: PartnerWithFlags): boolean {
+  if (partner.active === false) return false;
+  if (
+    typeof partner.status === "string" &&
+    partner.status.trim().toUpperCase() === "INACTIVE"
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function usePDVState() {
   const router = useRouter();
   const companyId = getCompanyId();
@@ -42,25 +71,54 @@ export function usePDVState() {
 
   const loadData = useCallback(async () => {
     if (!companyId) return;
-    try {
-      const [prodRes, partRes] = await Promise.all([
-        apiFetch(`/api/products?companyId=${companyId}`),
-        apiFetch(`/api/partners?companyId=${companyId}`),
-      ]);
 
-      if (prodRes.ok) {
-        const prodData = await prodRes.json();
-        if (Array.isArray(prodData)) setProducts(prodData);
-      }
+    const loadProducts = async () => {
+      try {
+        const response = await apiFetch(`/api/products?companyId=${companyId}`);
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} ao buscar produtos.`);
+        }
 
-      if (partRes.ok) {
-        const partData = await partRes.json();
-        if (Array.isArray(partData))
-          setPartners(partData.filter((p: PartnerItem) => p.active));
+        const data = await response.json();
+        const items = extractArrayByKeys<ProductItem>(data, [
+          "products",
+          "data",
+          "items",
+          "content",
+        ]);
+        if (!items) {
+          throw new Error("Formato inesperado na resposta de produtos.");
+        }
+        setProducts(items);
+      } catch (error) {
+        console.error("Erro ao carregar produtos do PDV:", error);
       }
-    } catch (err) {
-      console.error("Erro ao carregar dados do PDV:", err);
-    }
+    };
+
+    const loadPartners = async () => {
+      try {
+        const response = await apiFetch(`/api/partners?companyId=${companyId}`);
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} ao buscar parceiros.`);
+        }
+
+        const data = await response.json();
+        const rawPartners = extractArrayByKeys<PartnerWithFlags>(data, [
+          "partners",
+          "data",
+          "items",
+          "content",
+        ]);
+        if (!rawPartners) {
+          throw new Error("Formato inesperado na resposta de parceiros.");
+        }
+        setPartners(rawPartners.filter(isPartnerActive));
+      } catch (error) {
+        console.error("Erro ao carregar parceiros do PDV:", error);
+      }
+    };
+
+    await Promise.all([loadProducts(), loadPartners()]);
   }, [companyId]);
 
   useEffect(() => {
@@ -68,6 +126,8 @@ export function usePDVState() {
 
     async function initPDV() {
       if (!companyId) return;
+      const dataLoading = loadData();
+
       try {
         setRegisterLoading(true);
 
@@ -90,10 +150,10 @@ export function usePDVState() {
             setIsRegisterOpen(false);
           }
         }
-        await loadData();
       } catch (err) {
         console.error("Erro ao inicializar PDV:", err);
       } finally {
+        await dataLoading;
         if (isMounted) {
           setRegisterLoading(false);
         }

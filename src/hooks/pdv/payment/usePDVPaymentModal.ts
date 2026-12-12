@@ -55,6 +55,7 @@ export function usePDVPaymentModal({
 
   const modalContainerRef = useRef<HTMLDivElement>(null);
   const amountInputRef = useRef<HTMLInputElement>(null);
+  const agreementCustomerSearchRef = useRef<HTMLInputElement>(null);
   const wasOpenRef = useRef(isOpen);
 
   useEffect(() => {
@@ -182,6 +183,7 @@ export function usePDVPaymentModal({
     selectedMethodIndex,
     setSelectedMethodIndex: handleSelectMethod,
     focusAmountInput,
+    agreementCustomerSearchRef,
     onRemoveLastSplit: handleRemoveLastSplit,
     onClearAllSplits: handleClearAllSplits,
   });
@@ -337,6 +339,7 @@ export function usePDVPaymentModal({
 
     modalContainerRef,
     amountInputRef,
+    agreementCustomerSearchRef,
 
     totalPaid,
     remainingAmount,

@@ -9,20 +9,6 @@ import { PaymentSplitsList, PaymentFooter } from "./payment/PaymentSplitsList";
 import { PaymentNotification } from "./payment/PaymentNotification";
 import type { PDVPaymentModalProps } from "@/types/pdv";
 
-interface PartnerOption {
-  id: string;
-  name: string;
-  document?: string | null;
-  type?: string;
-}
-
-interface ExtendedPaymentController {
-  partners?: PartnerOption[];
-  selectedPartnerId?: string;
-  setSelectedPartnerId?: (id: string) => void;
-  handleSelectPartnerCustomer?: (id: string) => void;
-}
-
 export function PDVPaymentModal({
   isOpen,
   onClose,
@@ -35,6 +21,7 @@ export function PDVPaymentModal({
   const {
     modalContainerRef,
     amountInputRef,
+    agreementCustomerSearchRef,
     remainingAmount,
     changeAmount,
     notification,
@@ -52,27 +39,19 @@ export function PDVPaymentModal({
     totalPaid,
   } = controller;
 
-  const partnerController = controller as typeof controller &
-    ExtendedPaymentController;
-  const partners = Array.isArray(partnerController.partners)
-    ? partnerController.partners
-    : [];
-  const selectedPartnerId = partnerController.selectedPartnerId ?? "";
+  const partners = controller.partners ?? [];
+  const selectedCustomerId = controller.selectedPartnerId ?? "";
 
-  const handlePartnerChange = (nextId: string) => {
-    if (typeof partnerController.handleSelectPartnerCustomer === "function") {
-      partnerController.handleSelectPartnerCustomer(nextId);
+  const handleSelectCustomer = (customerId: string) => {
+    if (typeof controller.handleSelectPartnerCustomer === "function") {
+      controller.handleSelectPartnerCustomer(customerId);
       return;
     }
-    if (typeof partnerController.setSelectedPartnerId === "function") {
-      partnerController.setSelectedPartnerId(nextId);
-    }
+    controller.setSelectedPartnerId?.(customerId);
   };
 
-  // Portal: o modal é renderizado direto no <body>, acima do cabeçalho azul
   const mounted = useIsClient();
 
-  // Trava a rolagem da página enquanto o pagamento está aberto
   useEffect(() => {
     if (!isOpen) return;
     const html = document.documentElement;
@@ -114,7 +93,7 @@ export function PDVPaymentModal({
         <PaymentHeader onClose={onClose} isDarkMode={dark} />
 
         <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:overflow-hidden">
-          {/* COLUNA ESQUERDA — resumo, cliente, convênio e pagamentos adicionados */}
+          {/* COLUNA ESQUERDA — resumo, CPF/CNPJ na nota e pagamentos adicionados */}
           <aside
             className={`flex min-h-0 flex-col gap-5 p-5 lg:overflow-y-auto lg:border-r ${
               dark
@@ -128,54 +107,6 @@ export function PDVPaymentModal({
               changeAmount={changeAmount}
               isDarkMode={dark}
             />
-
-            {partners.length > 0 && (
-              <div>
-                <label
-                  htmlFor="pdv-payment-partner-select"
-                  className={`mb-1.5 block text-xs font-medium ${
-                    dark ? "text-slate-400" : "text-slate-500"
-                  }`}
-                >
-                  Cliente / Convênio
-                </label>
-                <select
-                  id="pdv-payment-partner-select"
-                  value={selectedPartnerId}
-                  onChange={(e) => handlePartnerChange(e.target.value)}
-                  className={`h-10 w-full rounded-xl px-3 text-sm outline-none ring-1 transition focus:ring-2 focus:ring-indigo-500 ${
-                    dark
-                      ? "bg-white/5 text-white ring-white/10"
-                      : "bg-white text-slate-900 ring-slate-200"
-                  }`}
-                >
-                  <option
-                    value=""
-                    className={
-                      dark
-                        ? "bg-[#12121c] text-white"
-                        : "bg-white text-slate-900"
-                    }
-                  >
-                    Consumidor avulso / Sem convênio
-                  </option>
-                  {partners.map((partner) => (
-                    <option
-                      key={partner.id}
-                      value={partner.id}
-                      className={
-                        dark
-                          ? "bg-[#12121c] text-white"
-                          : "bg-white text-slate-900"
-                      }
-                    >
-                      {partner.name}
-                      {partner.document ? ` (${partner.document})` : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
 
             <div>
               <label
@@ -209,7 +140,7 @@ export function PDVPaymentModal({
             />
           </aside>
 
-          {/* COLUNA DIREITA — forma de pagamento e valor */}
+          {/* COLUNA DIREITA — forma de pagamento, cliente do convênio e valor */}
           <section className="flex min-h-0 flex-col gap-4 p-5 lg:overflow-y-auto">
             <PaymentNotification
               notification={notification}
@@ -227,6 +158,10 @@ export function PDVPaymentModal({
               remainingAmount={remainingAmount}
               amountInputRef={amountInputRef}
               isDarkMode={dark}
+              agreementCustomers={partners ?? []}
+              selectedCustomerId={selectedCustomerId}
+              onSelectCustomer={handleSelectCustomer}
+              agreementCustomerSearchRef={agreementCustomerSearchRef}
             />
           </section>
         </div>

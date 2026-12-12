@@ -83,4 +83,9 @@ export interface PDVPaymentModalController {
   handleRemoveSplit: (id: string) => void;
   handleFinish: () => void;
   totalPaid: number;
+  partners?: PartnerItem[];
+  selectedPartnerId?: string;
+  setSelectedPartnerId?: (id: string) => void;
+  handleSelectPartnerCustomer?: (id: string) => void;
+  agreementCustomerSearchRef: React.RefObject<HTMLInputElement | null>;
 }

@@ -25,6 +25,10 @@ export function usePDVPageController() {
     totalCart: pdv.totalCart,
     loading: pdv.loading,
     onCheckout: pdv.handleCheckout,
+    partners: pdv.partners,
+    selectedPartnerId: pdv.selectedPartnerId,
+    setSelectedPartnerId: pdv.setSelectedPartnerId,
+    handleSelectPartnerCustomer: pdv.handleSelectPartnerCustomer,
   });
 
   const handleOpenShortcuts = useCallback(() => setIsShortcutsOpen(true), []);

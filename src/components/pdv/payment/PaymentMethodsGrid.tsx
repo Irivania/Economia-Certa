@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Banknote,
   QrCode,
@@ -25,6 +25,7 @@ export interface AgreementCustomerOption {
   id: string;
   name: string;
   document?: string | null;
+  type?: string;
 }
 
 interface PaymentMethodsGridProps {
@@ -37,6 +38,7 @@ interface PaymentMethodsGridProps {
   onQuickCash: (value: number) => void;
   remainingAmount: number;
   amountInputRef: React.RefObject<HTMLInputElement | null>;
+  agreementCustomerSearchRef: React.RefObject<HTMLInputElement | null>;
   isDarkMode?: boolean;
   agreementCustomers?: AgreementCustomerOption[];
   selectedCustomerId?: string;
@@ -78,6 +80,7 @@ export function PaymentMethodsGrid({
   onQuickCash,
   remainingAmount,
   amountInputRef,
+  agreementCustomerSearchRef,
   isDarkMode,
   agreementCustomers = [],
   selectedCustomerId = "",
@@ -86,6 +89,40 @@ export function PaymentMethodsGrid({
   const dark = isDarkMode ?? false;
   const muted = dark ? "text-slate-400" : "text-slate-500";
   const showAgreementCustomer = isAgreementMethod(activeMethod);
+  const [agreementSearchTerm, setAgreementSearchTerm] = useState("");
+  const wasShowingAgreementCustomer = useRef(false);
+
+  useEffect(() => {
+    if (showAgreementCustomer) {
+      agreementCustomerSearchRef.current?.focus();
+    } else {
+      if (wasShowingAgreementCustomer.current) {
+        amountInputRef.current?.focus();
+      }
+    }
+    wasShowingAgreementCustomer.current = showAgreementCustomer;
+  }, [agreementCustomerSearchRef, amountInputRef, showAgreementCustomer]);
+
+  const normalizedSearch = agreementSearchTerm
+    .trim()
+    .toLocaleLowerCase("pt-BR");
+  const searchDigits = agreementSearchTerm.replace(/\D/g, "");
+  const filteredAgreementCustomers = agreementCustomers.filter((customer) => {
+    if (!normalizedSearch) return true;
+    const nameMatches = customer.name
+      .toLocaleLowerCase("pt-BR")
+      .includes(normalizedSearch);
+    const documentMatches =
+      searchDigits.length > 0 &&
+      (customer.document ?? "").replace(/\D/g, "").includes(searchDigits);
+    return nameMatches || documentMatches;
+  });
+
+  const selectCustomer = (customer: AgreementCustomerOption) => {
+    onSelectCustomer?.(customer.id);
+    setAgreementSearchTerm(customer.name);
+    requestAnimationFrame(() => amountInputRef.current?.focus());
+  };
 
   return (
     <div className="space-y-5">
@@ -161,34 +198,108 @@ export function PaymentMethodsGrid({
           >
             Cliente do convênio
           </label>
-          <select
+          <input
+            ref={agreementCustomerSearchRef}
             id="agreement-customer-select"
-            value={selectedCustomerId}
-            onChange={(e) => onSelectCustomer?.(e.target.value)}
-            className={`h-11 w-full rounded-2xl px-3.5 text-sm font-medium outline-none ring-1 transition focus:ring-2 focus:ring-indigo-500 ${
+            type="search"
+            value={agreementSearchTerm}
+            onChange={(e) => setAgreementSearchTerm(e.target.value)}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={agreementCustomers.length > 0}
+            aria-controls="agreement-customer-results"
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" && filteredAgreementCustomers.length) {
+                e.preventDefault();
+                document
+                  .getElementById("agreement-customer-results")
+                  ?.querySelector<HTMLButtonElement>('[role="option"]')
+                  ?.focus();
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                if (filteredAgreementCustomers.length === 1) {
+                  selectCustomer(filteredAgreementCustomers[0]);
+                } else if (filteredAgreementCustomers.length > 1) {
+                  document
+                    .getElementById("agreement-customer-results")
+                    ?.querySelector<HTMLButtonElement>('[role="option"]')
+                    ?.focus();
+                }
+              }
+            }}
+            aria-label="Buscar cliente por nome, CPF ou CNPJ"
+            placeholder="Buscar por nome, CPF ou CNPJ..."
+            className={`mb-2 h-10 w-full rounded-xl px-3 text-sm outline-none ring-1 focus:ring-2 focus:ring-indigo-500 ${
               dark
-                ? "bg-white/5 text-white ring-white/10"
-                : "bg-white text-slate-900 ring-slate-200"
+                ? "bg-white/5 text-white ring-white/10 placeholder:text-slate-500"
+                : "bg-white text-slate-900 ring-slate-200 placeholder:text-slate-400"
+            }`}
+          />
+          <div
+            id="agreement-customer-results"
+            role="listbox"
+            aria-label="Resultados de clientes do convênio"
+            className={`max-h-48 overflow-y-auto rounded-xl ring-1 ${
+              dark ? "bg-slate-900 ring-white/10" : "bg-white ring-slate-200"
             }`}
           >
-            <option
-              value=""
-              disabled
-              className={dark ? "bg-slate-900" : "bg-white"}
-            >
-              Selecione o cliente...
-            </option>
-            {agreementCustomers.map((customer) => (
-              <option
-                key={customer.id}
-                value={customer.id}
-                className={dark ? "bg-slate-900" : "bg-white"}
-              >
-                {customer.name}
-                {customer.document ? ` — ${customer.document}` : ""}
-              </option>
-            ))}
-          </select>
+            {agreementCustomers.length === 0 ? (
+              <p className="px-3 py-2 text-sm text-slate-500">
+                Nenhum cliente de convênio disponível
+              </p>
+            ) : filteredAgreementCustomers.length === 0 ? (
+              <p className="px-3 py-2 text-sm text-slate-500">
+                Nenhum cliente encontrado
+              </p>
+            ) : (
+              filteredAgreementCustomers.map((customer) => (
+                <button
+                  key={customer.id}
+                  type="button"
+                  role="option"
+                  aria-selected={selectedCustomerId === customer.id}
+                  onClick={() => selectCustomer(customer)}
+                  onKeyDown={(e) => {
+                    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+                    e.preventDefault();
+                    const options = Array.from(
+                      document.querySelectorAll<HTMLButtonElement>(
+                        '#agreement-customer-results [role="option"]',
+                      ),
+                    );
+                    const currentIndex = options.indexOf(e.currentTarget);
+                    const nextIndex =
+                      e.key === "ArrowDown"
+                        ? Math.min(currentIndex + 1, options.length - 1)
+                        : currentIndex > 0
+                          ? currentIndex - 1
+                          : -1;
+                    if (nextIndex === -1) {
+                      agreementCustomerSearchRef.current?.focus();
+                    } else {
+                      options[nextIndex]?.focus();
+                    }
+                  }}
+                  className={`flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-sm transition ${
+                    selectedCustomerId === customer.id
+                      ? dark
+                        ? "bg-indigo-500/20 text-indigo-200"
+                        : "bg-indigo-50 text-indigo-800"
+                      : dark
+                        ? "text-slate-200 hover:bg-white/10"
+                        : "text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  <span className="font-medium">{customer.name}</span>
+                  {customer.document && (
+                    <span className="text-xs opacity-70">
+                      {customer.document}
+                    </span>
+                  )}
+                </button>
+              ))
+            )}
+          </div>
         </section>
       )}
 
